@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>UT Knoxville Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: game-day energy, friendly, outdoors on a fall afternoon
+   IDEA: a campus visitor's pass / gameday ticket laid over the live 3D campus
+   PICTURE: the real 3D campus itself, full-bleed, camera circling the Hill
+   COLOUR and TYPE: Tennessee orange #FF8200, smokey grey #4b4c4f, white; Barlow Condensed + Barlow
+   LAYOUT: full-screen canvas, title card left-bottom, HUD in corners, panels as cards */
+:root{color-scheme:light dark;--or:#FF8200;--ord:#d96d00;--sm:#4b4c4f;--ink:#1d1d1f;--card:rgba(255,255,255,.94);--line:rgba(0,0,0,.12)}
+:root[data-theme=dark]{--card:rgba(32,32,34,.94);--ink:#f3f3f3;--line:rgba(255,255,255,.14)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--card:rgba(32,32,34,.94);--ink:#f3f3f3;--line:rgba(255,255,255,.14)}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#9cc7e6;font:16px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:600 15px Barlow,system-ui,sans-serif;cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;color:var(--ink);background:var(--card);box-shadow:0 2px 10px rgba(0,0,0,.18)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+button.pri{background:var(--or);color:#fff}
+button.pri:hover{background:var(--ord)}
+.hide{display:none!important}
+.card{background:var(--card);border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.25);backdrop-filter:blur(6px)}
+h1,h2,.cond{font-family:"Barlow Condensed",Barlow,sans-serif;letter-spacing:.01em}
+/* title */
+#title{position:fixed;left:max(4vw,16px);bottom:max(6vh,20px);width:min(460px,calc(100vw - 32px));padding:26px 26px 20px;border-top:8px solid var(--or)}
+#title h1{font-size:clamp(38px,6vw,52px);line-height:1.02;margin:0 0 8px;font-weight:800;text-wrap:balance}
+#title h1 span{display:block;color:var(--or)}
+#title p{margin:0 0 18px;font-size:16px}
+#title .row{display:flex;gap:10px;flex-wrap:wrap}
+#title .row button{flex:1 1 150px;font-size:17px}
+#title small{display:block;margin-top:14px;font-size:13px;opacity:.75}
+#load{font-size:14px;margin:0 0 12px;opacity:.8}
+a{color:inherit}
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none}
+#hud>*{pointer-events:auto}
+#where{position:absolute;left:14px;top:14px;padding:10px 16px 10px 14px;border-left:6px solid var(--or);max-width:min(420px,calc(100vw - 210px))}
+#where b{display:block;font:800 24px/1.1 "Barlow Condensed",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#where span{font-size:14px;opacity:.8}
+#mini{position:absolute;right:14px;top:14px;width:170px;height:170px;border-radius:50%;border:4px solid #fff;box-shadow:0 4px 18px rgba(0,0,0,.3);cursor:pointer;background:#b5c79a}
+#way{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 14px 6px 8px;font-weight:600;white-space:nowrap}
+#way svg{width:30px;height:30px;transition:transform .1s linear}
+#way button{min-height:32px;padding:0 10px;box-shadow:none;font-size:13px;background:transparent}
+#bl{position:absolute;left:14px;bottom:14px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+#br{position:absolute;right:14px;bottom:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:60vw}
+#br button.on{background:var(--or);color:#fff}
+#tour{width:min(330px,calc(100vw - 28px));max-height:52vh;overflow:auto;padding:8px}
+#tour h2{margin:6px 8px 6px;font-size:22px}
+#tour .r{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:4px 6px;border-top:1px solid var(--line)}
+#tour .r b{font-weight:600;display:block;line-height:1.2}
+#tour .r small{opacity:.7;font-size:13px}
+#tour .r button{min-height:36px;padding:0 10px;font-size:13px;box-shadow:none;border:1px solid var(--line)}
+.chk{width:20px;height:20px;border-radius:50%;border:2px solid var(--or)}
+.chk.v{background:var(--or);box-shadow:inset 0 0 0 3px var(--card)}
+#toast{position:absolute;left:50%;top:84px;transform:translate(-50%,-20px);opacity:0;transition:.35s;padding:12px 20px;text-align:center;border-bottom:5px solid var(--or);pointer-events:none}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast b{display:block;font:800 26px/1.1 "Barlow Condensed",sans-serif}
+#speed{font-size:13px;opacity:.75}
+/* panels */
+.panel{position:fixed;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.25);z-index:5}
+.panel>.card{width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:20px}
+.panel h2{margin:0 0 6px;font-size:30px}
+#custom{background:transparent;place-items:end start;padding:14px}
+#custom>.card{width:min(380px,calc(100vw - 28px))}
+.opt{margin:12px 0}
+.opt>div:first-child{font-weight:600;font-size:14px;margin-bottom:6px}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw button{width:44px;height:44px;padding:0;border-radius:50%;border:3px solid transparent;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.sw button.sel{border-color:var(--ink)}
+.sw.tx button{width:auto;border-radius:22px;border:2px solid var(--line);box-shadow:none;min-height:40px;padding:0 12px}
+.sw.tx button.sel{border-color:var(--or);background:var(--or);color:#fff}
+#bigmap{padding:10px}
+#bigmap>.card{width:min(1100px,100%);height:min(900px,100%);display:flex;flex-direction:column;padding:12px}
+#bigmap .top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+#bigmap .top h2{font-size:26px}
+#mapc{flex:1;width:100%;border-radius:10px;cursor:crosshair;background:#b5c79a;touch-action:none}
+kbd{display:inline-block;min-width:26px;padding:1px 7px;border:1px solid var(--line);border-bottom-width:3px;border-radius:6px;font:600 13px Barlow,sans-serif;text-align:center}
+#help table{border-collapse:collapse;width:100%}
+#help td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:top}
+#help td:first-child{white-space:nowrap;width:42%}
+/* touch */
+#joy{position:fixed;left:24px;bottom:24px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.28);border:2px solid rgba(255,255,255,.7);touch-action:none}
+#joy i{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.9);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+#jump{position:fixed;right:24px;bottom:90px;width:70px;height:70px;border-radius:50%;font-weight:800}
+body.touch #bl{bottom:170px}
+body.touch #br{top:auto;bottom:auto;top:200px;right:14px;flex-direction:column;align-items:flex-end;max-width:none}
+body.touch #br kbd{display:none}
+body.touch #br .lbl{display:inline!important}
+body.touch #br button{min-height:44px;padding:0 14px}
+@media(max-width:600px){
+ #mini{width:120px;height:120px}
+ body.touch #br{top:150px}
+ #where{max-width:calc(100vw - 150px);padding:8px 12px}
+ #where b{font-size:19px}
+ #way{top:auto;bottom:220px}
+ #br button{padding:0 12px;font-size:14px}
+ #br .lbl{display:none}
+}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+
+/* settings + photo */
+#settings>.card{width:min(440px,calc(100vw - 24px))}
+.row2{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.row2>div:first-child{font-weight:600}
+.row2 small{display:block;font-weight:400;opacity:.7;font-size:13px}
+.seg{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.seg button{min-height:38px;padding:0 12px;box-shadow:none;border:2px solid var(--line);font-size:14px}
+.seg button.sel{background:var(--or);border-color:var(--or);color:#fff}
+input[type=range]{width:100%;accent-color:#FF8200;height:32px}
+#clock{font:800 22px "Barlow Condensed",sans-serif}
+#photox{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:6}
+#photohint{position:fixed;left:50%;top:14px;transform:translateX(-50%);padding:8px 14px;font-size:14px;z-index:6}
+body.photo #hud,body.photo #joy,body.photo #jump{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="title" class="card">
+  <h1>UT Knoxville <span>Simulator</span></h1>
+  <p>Walk, run or bike around a 1:1 model of the University of Tennessee campus, from the Hill and Neyland Stadium to the Strip and World's Fair Park.</p>
+  <div id="load">Loading campus…</div>
+  <div class="row">
+    <button class="pri" id="play" disabled>Play</button>
+    <button id="cust1">Customize character</button>
+  </div>
+  <small>Built from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> data. Buildings, trees and terrain measured from USGS 2016 LiDAR, aerial photo from USDA NAIP, bus routes and stops from Knoxville Area Transit.</small>
+</div>
+
+<div id="hud" class="hide">
+  <div id="where" class="card"><b id="wn">UT Knoxville</b><span id="ws">Knoxville, Tennessee</span> <span id="speed"></span></div>
+  <canvas id="mini" width="340" height="340" title="Open map"></canvas>
+  <div id="way" class="card hide"><svg viewBox="0 0 30 30" id="arrow"><circle cx="15" cy="15" r="14" fill="#FF8200"/><path d="M15 5l7 15-7-4-7 4z" fill="#fff"/></svg><span id="wt"></span><button id="wx" aria-label="Clear destination">✕</button></div>
+  <div id="bl">
+    <div id="tour" class="card hide"></div>
+    <button id="tourb" class="pri">Campus tour <span id="tc">0/0</span></button>
+  </div>
+  <div id="br">
+    <button id="bikeb" title="Bike (B)"><span class="lbl">Bike </span><kbd>B</kbd></button>
+    <button id="mapb" title="Map (M)"><span class="lbl">Map </span><kbd>M</kbd></button>
+    <button id="custb">Character</button>
+    <button id="setb">Settings</button>
+    <button id="helpb" aria-label="Controls">?</button>
+  </div>
+  <div id="toast" class="card"><small id="tk">Visited</small><b id="tn"></b><span id="tb"></span></div>
+</div>
+
+<div id="joy" class="hide"><i></i></div>
+<button id="jump" class="hide">Jump</button>
+<button id="photox" class="pri hide">Exit photo mode</button>
+<div id="photohint" class="card hide">Drag to frame your shot · scroll or pinch to zoom · take a screenshot to keep it</div>
+
+<div id="custom" class="panel hide"><div class="card">
+  <h2>Your character</h2>
+  <div class="opt"><div>Top</div><div class="sw tx" data-k="top"></div></div>
+  <div class="opt"><div>Shirt colour</div><div class="sw" data-k="shirt"></div></div>
+  <div class="opt"><div>Bottoms</div><div class="sw tx" data-k="bottom"></div></div>
+  <div class="opt"><div>Pants colour</div><div class="sw" data-k="pants"></div></div>
+  <div class="opt"><div>Skin</div><div class="sw" data-k="skin"></div></div>
+  <div class="opt"><div>Hair</div><div class="sw" data-k="hair"></div></div>
+  <div class="opt"><div>Hat</div><div class="sw tx" data-k="hat"></div></div>
+  <div class="opt"><div>Backpack</div><div class="sw tx" data-k="pack"></div></div>
+  <div class="opt"><div>Bike</div><div class="sw" data-k="bike"></div></div>
+  <button class="pri" id="custdone" style="width:100%">Done</button>
+</div></div>
+
+<div id="settings" class="panel hide"><div class="card">
+  <h2>Settings</h2>
+  <div class="row2"><div>Time of day<small id="clocks">Following the real time in Knoxville</small></div><div id="clock">–</div></div>
+  <div class="seg" style="justify-content:flex-start;margin-bottom:6px" data-s="live"></div>
+  <input type="range" id="hour" min="0" max="24" step="0.25" aria-label="Time of day">
+  <div class="row2"><div>People and traffic</div><div class="seg" data-s="life"></div></div>
+  <div class="row2"><div>Sound</div><div class="seg" data-s="sound"></div></div>
+  <div class="row2"><div>View<small>Or press V</small></div><div class="seg" data-s="view"></div></div>
+  <div class="row2"><div>Graphics</div><div class="seg" data-s="quality"></div></div>
+  <div class="row2"><div>Ground<small>Detailed surfaces read from the aerial photo, the raw photo, or the hand-painted look</small></div><div class="seg" data-s="ground"></div></div>
+  <div class="row2"><div>Photo mode<small>Hides the controls. Or press P</small></div><button id="photob">Open</button></div>
+  <button class="pri" id="setx" style="width:100%;margin-top:8px">Done</button>
+</div></div>
+
+<div id="bigmap" class="panel hide"><div class="card">
+  <div class="top"><h2>Campus map</h2><span style="font-size:14px;opacity:.8">Tap to set a destination</span>
+  <span><button id="tp">Teleport there</button> <button id="mapx" class="pri">Close</button></span></div>
+  <canvas id="mapc"></canvas>
+</div></div>
+
+<div id="help" class="panel hide"><div class="card">
+  <h2>Controls</h2>
+  <table>
+    <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</td><td>Move</td></tr>
+    <tr><td>Drag mouse, or <kbd>Q</kbd> <kbd>E</kbd></td><td>Look around</td></tr>
+    <tr><td>Scroll wheel</td><td>Zoom camera</td></tr>
+    <tr><td><kbd>Shift</kbd></td><td>Run</td></tr>
+    <tr><td><kbd>Space</kbd></td><td>Jump</td></tr>
+    <tr><td><kbd>B</kbd></td><td>Hop on or off your bike</td></tr>
+    <tr><td><kbd>M</kbd></td><td>Full campus map</td></tr>
+    <tr><td><kbd>V</kbd></td><td>First-person or third-person view</td></tr>
+    <tr><td><kbd>P</kbd></td><td>Photo mode</td></tr>
+    <tr><td>Phone</td><td>Left stick moves (push all the way to run), drag the right side to look, pinch to zoom</td></tr>
+  </table>
+  <p style="font-size:14px;opacity:.8">Visit every stop on the campus tour. Orange beams mark the ones you haven't reached yet; tap <b>Guide</b> for an arrow pointing the way. Settings has time of day and sound.</p>
+  <button class="pri" id="helpx" style="width:100%">Got it</button>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
